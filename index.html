@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>aslan — Aslan Creator Studio</title>
+<meta name="description" content="Aslan Creator Studio — Accessible TikTok video manager & publisher for screen-reader users and creators">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to main content</a>
+<header class="site">
+  <span class="logo" aria-hidden="true">A</span>
+  <span><strong>aslan</strong> <span class="muted">· Aslan Creator Studio</span></span>
+  <nav aria-label="Main">
+    <ul>
+      <li><a href="index.html" aria-current="page">Home</a></li>
+      <li><a href="terms.html">Terms of Service</a></li>
+      <li><a href="privacy.html">Privacy Policy</a></li>
+    </ul>
+  </nav>
+</header>
+<main id="main" tabindex="-1">
+  <h1>Aslan Creator Studio</h1>
+  <p class="lead">Accessible TikTok video manager &amp; publisher for screen-reader users and creators.</p>
+
+  <section aria-labelledby="login-h" class="card">
+    <h2 id="login-h" style="margin-top:0">Connect your TikTok account</h2>
+    <p>Sign in securely with TikTok to let <strong>aslan</strong> show your profile and manage your videos. You choose which permissions to grant on TikTok's authorization screen, and you can revoke access at any time in your TikTok settings.</p>
+    <p>
+      <button type="button" id="tiktok-login" class="btn">
+        <svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M16.5 3c.3 2.2 1.6 3.8 3.9 4v3.1c-1.4.1-2.7-.3-3.9-1v6.2c0 3.9-2.8 6.2-6 6.2-3.2 0-5.9-2.4-5.9-5.7 0-3.4 2.8-5.8 6.2-5.5v3.2c-1.6-.4-3 .5-3 2.2 0 1.5 1.2 2.6 2.7 2.6 1.6 0 2.8-1.1 2.8-3V3h3.2z"/></svg>
+        Continue with TikTok
+      </button>
+    </p>
+    <p id="login-status" class="status" role="status" aria-live="polite" hidden></p>
+    <p class="muted">By continuing you agree to our <a href="terms.html">Terms of Service</a> and acknowledge our <a href="privacy.html">Privacy Policy</a>.</p>
+  </section>
+
+  <section aria-labelledby="what-h">
+    <h2 id="what-h">What aslan does</h2>
+    <p><strong>aslan</strong> is a small, accessible studio that helps creators — especially people who use screen readers — manage and publish their TikTok videos with a simple, keyboard- and screen-reader-friendly interface. After you log in with TikTok, aslan can:</p>
+    <div class="grid">
+      <div class="card">
+        <h3>Log in with TikTok</h3>
+        <p>Secure OAuth 2.0 sign-in with PKCE. aslan never sees or stores your TikTok password.</p>
+      </div>
+      <div class="card">
+        <h3>View profile &amp; stats</h3>
+        <p>See your display name, avatar, bio, and follower, following, likes and video counts (<code>user.info.basic</code>, <code>user.info.profile</code>, <code>user.info.stats</code>).</p>
+      </div>
+      <div class="card">
+        <h3>List your videos</h3>
+        <p>Browse your recent public TikTok videos with titles, dates and view/like counts (<code>video.list</code>).</p>
+      </div>
+      <div class="card">
+        <h3>Upload &amp; publish videos</h3>
+        <p>Upload a video and publish it to your TikTok account, or send it to your TikTok drafts, through the Content Posting API and Direct Post (<code>video.upload</code>, <code>video.publish</code>). You always confirm the title and privacy setting before anything is posted.</p>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="a11y-h">
+    <h2 id="a11y-h">Built for accessibility</h2>
+    <ul>
+      <li>Full keyboard navigation and visible focus indicators.</li>
+      <li>Semantic headings, landmarks and labels that work with NVDA, TalkBack, VoiceOver and Orca.</li>
+      <li>Status updates announced through live regions, so screen-reader users hear upload and publish progress.</li>
+      <li>High-contrast colors and no flashing content.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="contact-h">
+    <h2 id="contact-h">Contact</h2>
+    <p>aslan is developed by Osman Kankılıç. Developer's website: <a href="https://aslansite.vercel.app/">https://aslansite.vercel.app</a>. Questions: <a href="mailto:osmankankilic404@gmail.com">osmankankilic404@gmail.com</a>.</p>
+  </section>
+</main>
+<footer class="site">
+  <ul>
+    <li><a href="terms.html">Terms of Service</a></li>
+    <li><a href="privacy.html">Privacy Policy</a></li>
+    <li><a href="https://aslansite.vercel.app/">Aslan AI website</a></li>
+    <li><a href="mailto:osmankankilic404@gmail.com">Contact: osmankankilic404@gmail.com</a></li>
+  </ul>
+  <p>© 2026 aslan (Aslan Creator Studio), developed by Osman Kankılıç. Not affiliated with or endorsed by TikTok or ByteDance.</p>
+</footer>
+<script>
+(function () {
+  "use strict";
+  var CLIENT_KEY = "sbawvbwt8w71w3dotd";
+  var REDIRECT_URI = "https://osmankankilic2-dotcom.github.io/aslan-tiktok/callback.html";
+  var SCOPES = "user.info.basic,user.info.profile,user.info.stats,video.list,video.upload,video.publish";
+
+  function randomString(length) {
+    var chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
+    var values = new Uint8Array(length);
+    window.crypto.getRandomValues(values);
+    var out = "";
+    for (var i = 0; i < length; i++) { out += chars[values[i] % chars.length]; }
+    return out;
+  }
+
+  function base64url(buffer) {
+    var bytes = new Uint8Array(buffer);
+    var binary = "";
+    for (var i = 0; i < bytes.length; i++) { binary += String.fromCharCode(bytes[i]); }
+    return window.btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  async function sha256(text) {
+    var data = new TextEncoder().encode(text);
+    return window.crypto.subtle.digest("SHA-256", data);
+  }
+
+  async function startLogin() {
+    var status = document.getElementById("login-status");
+    var button = document.getElementById("tiktok-login");
+    button.disabled = true;
+    status.hidden = false;
+    status.className = "status";
+    status.textContent = "Preparing secure TikTok sign-in…";
+    try {
+      var codeVerifier = randomString(64);
+      var state = randomString(32);
+      var codeChallenge = base64url(await sha256(codeVerifier));
+      window.localStorage.setItem("aslan_code_verifier", codeVerifier);
+      window.localStorage.setItem("aslan_oauth_state", state);
+      var params = new URLSearchParams({
+        client_key: CLIENT_KEY,
+        response_type: "code",
+        scope: SCOPES,
+        redirect_uri: REDIRECT_URI,
+        code_challenge: codeChallenge,
+        code_challenge_method: "S256",
+        state: state
+      });
+      status.textContent = "Redirecting to TikTok…";
+      window.location.assign("https://www.tiktok.com/v2/auth/authorize/?" + params.toString());
+    } catch (err) {
+      button.disabled = false;
+      status.className = "status error";
+      status.textContent = "Could not start TikTok sign-in in this browser: " + (err && err.message ? err.message : String(err));
+    }
+  }
+
+  document.getElementById("tiktok-login").addEventListener("click", startLogin);
+})();
+</script>
+</body>
+</html>

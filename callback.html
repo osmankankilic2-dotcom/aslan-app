@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TikTok connection — aslan</title>
+<meta name="description" content="OAuth callback page for Aslan Creator Studio">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to main content</a>
+<header class="site">
+  <span class="logo" aria-hidden="true">A</span>
+  <span><strong>aslan</strong> <span class="muted">· Aslan Creator Studio</span></span>
+  <nav aria-label="Main">
+    <ul>
+      <li><a href="index.html">Home</a></li>
+      <li><a href="terms.html">Terms of Service</a></li>
+      <li><a href="privacy.html">Privacy Policy</a></li>
+    </ul>
+  </nav>
+</header>
+<main id="main" tabindex="-1">
+  <h1>TikTok connection</h1>
+  <p id="auth-status" class="status" role="status" aria-live="polite">Checking TikTok authorization…</p>
+
+  <section id="auth-details" class="card" aria-labelledby="auth-details-h" hidden>
+    <h2 id="auth-details-h" style="margin-top:0">Authorization result</h2>
+    <dl id="auth-dl"></dl>
+  </section>
+
+  <section id="profile-section" aria-labelledby="profile-h" hidden>
+    <h2 id="profile-h">Connected TikTok profile</h2>
+    <div class="card profile">
+      <img id="profile-avatar" alt="" width="96" height="96" hidden>
+      <div>
+        <p><strong id="profile-name"></strong> <span id="profile-verified" class="muted"></span></p>
+        <p id="profile-bio" class="muted"></p>
+        <p id="profile-link-wrap" hidden><a id="profile-link" href="#" rel="noopener noreferrer" target="_blank">Open TikTok profile</a></p>
+        <ul class="stats" aria-label="Profile statistics">
+          <li><strong id="stat-followers">–</strong> Followers</li>
+          <li><strong id="stat-following">–</strong> Following</li>
+          <li><strong id="stat-likes">–</strong> Likes</li>
+          <li><strong id="stat-videos">–</strong> Videos</li>
+        </ul>
+        <p class="muted" id="profile-scopes"></p>
+      </div>
+    </div>
+  </section>
+
+  <section id="videos-section" aria-labelledby="videos-h" hidden>
+    <h2 id="videos-h">Recent videos</h2>
+    <p id="videos-empty" class="muted" hidden>No videos were returned for this account.</p>
+    <ul id="videos-list" class="videos"></ul>
+  </section>
+
+  <section id="publish-section" class="card" aria-labelledby="publish-h" hidden>
+    <h2 id="publish-h" style="margin-top:0">Publish Video (Content Posting API — Direct Post / Draft)</h2>
+    <p>Uploads the 5-second vertical Sandbox test clip <em>“Aslan Creator Studio - Sandbox Demo”</em> to the connected TikTok account. In Sandbox mode TikTok only allows the <strong>Only me (SELF_ONLY)</strong> privacy level.</p>
+    <form id="publish-form">
+      <label for="publish-title">Video title</label>
+      <input type="text" id="publish-title" name="title" maxlength="150" value="Aslan Creator Studio - Sandbox Demo">
+      <label for="publish-privacy">Who can watch this video</label>
+      <select id="publish-privacy" name="privacy_level">
+        <option value="SELF_ONLY" selected>Only me (SELF_ONLY)</option>
+        <option value="MUTUAL_FOLLOW_FRIENDS">Friends (MUTUAL_FOLLOW_FRIENDS)</option>
+        <option value="FOLLOWER_OF_CREATOR">Followers (FOLLOWER_OF_CREATOR)</option>
+        <option value="PUBLIC_TO_EVERYONE">Everyone (PUBLIC_TO_EVERYONE)</option>
+      </select>
+      <p><button type="submit" id="publish-btn" class="btn">Upload &amp; Publish Test Video</button></p>
+    </form>
+    <p id="publish-status" class="status" role="status" aria-live="polite">No upload started yet.</p>
+    <pre id="publish-result" hidden></pre>
+  </section>
+
+  <p><a class="btn secondary" href="index.html">Back to Aslan Creator Studio</a></p>
+</main>
+<footer class="site">
+  <ul>
+    <li><a href="terms.html">Terms of Service</a></li>
+    <li><a href="privacy.html">Privacy Policy</a></li>
+    <li><a href="https://aslansite.vercel.app/">Aslan AI website</a></li>
+    <li><a href="mailto:osmankankilic404@gmail.com">Contact: osmankankilic404@gmail.com</a></li>
+  </ul>
+  <p>© 2026 aslan (Aslan Creator Studio), developed by Osman Kankılıç. Not affiliated with or endorsed by TikTok or ByteDance.</p>
+</footer>
+<script>
+(function () {
+  "use strict";
+  var BACKEND = "http://127.0.0.1:8765";
+  var REDIRECT_URI = "https://osmankankilic2-dotcom.github.io/aslan-tiktok/callback.html";
+  var statusEl = document.getElementById("auth-status");
+
+  function setStatus(text, kind) {
+    statusEl.className = "status" + (kind ? " " + kind : "");
+    statusEl.textContent = text;
+  }
+
+  function fmt(n) {
+    if (n === undefined || n === null || n === "") return "–";
+    try { return Number(n).toLocaleString("en-US"); } catch (e) { return String(n); }
+  }
+
+  function addDetail(dl, label, value) {
+    var dt = document.createElement("dt");
+    dt.textContent = label;
+    var dd = document.createElement("dd");
+    dd.textContent = value;
+    dl.appendChild(dt);
+    dl.appendChild(dd);
+  }
+
+  function renderProfile(user, scopes) {
+    user = user || {};
+    document.getElementById("profile-section").hidden = false;
+    var img = document.getElementById("profile-avatar");
+    if (user.avatar_url) {
+      img.src = user.avatar_url;
+      img.alt = "Profile picture of " + (user.display_name || "the connected TikTok user");
+      img.hidden = false;
+    }
+    document.getElementById("profile-name").textContent = user.display_name || "(no display name)";
+    document.getElementById("profile-verified").textContent = user.is_verified ? "· Verified" : "";
+    document.getElementById("profile-bio").textContent = user.bio_description || "";
+    if (user.profile_deep_link) {
+      document.getElementById("profile-link").href = user.profile_deep_link;
+      document.getElementById("profile-link-wrap").hidden = false;
+    }
+    document.getElementById("stat-followers").textContent = fmt(user.follower_count);
+    document.getElementById("stat-following").textContent = fmt(user.following_count);
+    document.getElementById("stat-likes").textContent = fmt(user.likes_count);
+    document.getElementById("stat-videos").textContent = fmt(user.video_count);
+    document.getElementById("profile-scopes").textContent = scopes ? "Granted scopes: " + scopes : "";
+  }
+
+  function renderVideos(videos) {
+    var list = document.getElementById("videos-list");
+    list.textContent = "";
+    document.getElementById("videos-section").hidden = false;
+    if (!videos || !videos.length) {
+      document.getElementById("videos-empty").hidden = false;
+      return;
+    }
+    videos.forEach(function (v) {
+      var li = document.createElement("li");
+      if (v.cover_image_url) {
+        var img = document.createElement("img");
+        img.src = v.cover_image_url;
+        img.alt = "";
+        img.loading = "lazy";
+        li.appendChild(img);
+      }
+      var title = document.createElement("p");
+      var label = v.title || "(untitled video)";
+      if (v.share_url) {
+        var a = document.createElement("a");
+        a.href = v.share_url;
+        a.rel = "noopener noreferrer";
+        a.target = "_blank";
+        a.textContent = label;
+        title.appendChild(a);
+      } else {
+        title.textContent = label;
+      }
+      li.appendChild(title);
+      var meta = document.createElement("p");
+      meta.className = "muted";
+      var date = v.create_time ? new Date(v.create_time * 1000).toLocaleDateString("en-GB") : "";
+      meta.textContent = [date, fmt(v.view_count) + " views", fmt(v.like_count) + " likes"].filter(Boolean).join(" · ");
+      li.appendChild(meta);
+      list.appendChild(li);
+    });
+  }
+
+  function setupPublish() {
+    var section = document.getElementById("publish-section");
+    section.hidden = false;
+    var form = document.getElementById("publish-form");
+    var btn = document.getElementById("publish-btn");
+    var st = document.getElementById("publish-status");
+    var pre = document.getElementById("publish-result");
+    form.addEventListener("submit", async function (ev) {
+      ev.preventDefault();
+      btn.disabled = true;
+      st.className = "status";
+      st.textContent = "Uploading test video to TikTok…";
+      pre.hidden = true;
+      try {
+        var res = await fetch(BACKEND + "/api/publish", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: document.getElementById("publish-title").value,
+            privacy_level: document.getElementById("publish-privacy").value
+          })
+        });
+        var data = await res.json();
+        var parts = [];
+        if (data.mode) parts.push("Mode: " + data.mode);
+        if (data.publish_id) parts.push("publish_id: " + data.publish_id);
+        if (data.status) parts.push("Status: " + data.status);
+        if (data.message) parts.push(data.message);
+        st.className = "status " + (data.ok ? "ok" : "error");
+        st.textContent = (data.ok ? "Publish request finished. " : "Publish request failed. ") + parts.join(" · ");
+        pre.textContent = JSON.stringify(data, null, 2);
+        pre.hidden = false;
+      } catch (err) {
+        st.className = "status error";
+        st.textContent = "Could not reach the local demo backend at " + BACKEND + ". Start tiktok_demo_server.py and try again.";
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
+
+  async function main() {
+    var q = new URLSearchParams(window.location.search);
+    var code = q.get("code");
+    var state = q.get("state");
+    var error = q.get("error");
+    var errorDescription = q.get("error_description");
+    var scopes = q.get("scopes");
+    var verifier = null;
+    var savedState = null;
+    try {
+      verifier = window.localStorage.getItem("aslan_code_verifier");
+      savedState = window.localStorage.getItem("aslan_oauth_state");
+    } catch (e) {}
+
+    var dl = document.getElementById("auth-dl");
+    if (error) {
+      setStatus("TikTok authorization was not completed: " + error + (errorDescription ? " — " + errorDescription : ""), "error");
+      return;
+    }
+    if (!code) {
+      setStatus("No authorization code in the URL. Start from the “Continue with TikTok” button on the home page.", "warn");
+      return;
+    }
+
+    document.getElementById("auth-details").hidden = false;
+    addDetail(dl, "Authorization code", "received (" + code.length + " characters)");
+    var stateOk = !savedState || savedState === state;
+    addDetail(dl, "State check", savedState ? (stateOk ? "matched" : "MISMATCH") : "no saved state in this browser");
+    addDetail(dl, "PKCE code verifier", verifier ? "found in localStorage" : "not found in localStorage");
+    if (scopes) addDetail(dl, "Granted scopes", scopes);
+    if (!stateOk) {
+      setStatus("Security check failed: the returned state does not match. Please start the TikTok login again.", "error");
+      return;
+    }
+
+    setStatus("Authorization code received. Contacting the local demo backend…");
+    var controller = new AbortController();
+    var timer = setTimeout(function () { controller.abort(); }, 20000);
+    try {
+      var res = await fetch(BACKEND + "/api/exchange", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: code, code_verifier: verifier, redirect_uri: REDIRECT_URI }),
+        signal: controller.signal
+      });
+      clearTimeout(timer);
+      var data = await res.json();
+      if (!res.ok || !data.ok) {
+        setStatus("TikTok login returned, but the token exchange failed: " + (data.error_description || data.error || ("HTTP " + res.status)), "error");
+        return;
+      }
+      setStatus("Connected to TikTok successfully.", "ok");
+      renderProfile(data.user, data.scope || scopes);
+      renderVideos(data.videos);
+      setupPublish();
+      try { window.localStorage.removeItem("aslan_code_verifier"); } catch (e) {}
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState(null, "", window.location.pathname);
+      }
+    } catch (err) {
+      clearTimeout(timer);
+      setStatus("TikTok authorization succeeded and an authorization code was received. The local demo backend (http://127.0.0.1:8765) is not running in this browser session, so profile, videos and publishing are not loaded here. Start tiktok_demo_server.py and log in again to see them.", "warn");
+    }
+  }
+
+  main();
+})();
+</script>
+</body>
+</html>
