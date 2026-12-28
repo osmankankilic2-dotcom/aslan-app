@@ -25,24 +25,17 @@
   <p id="auth-status" class="status" role="status" aria-live="polite">Checking TikTok authorization…</p>
 
   <section id="auth-details" class="card" aria-labelledby="auth-details-h" hidden>
-    <h2 id="auth-details-h" style="margin-top:0">Authorization result</h2>
+    <h2 id="auth-details-h" style="margin-top:0">Authorization result (live token exchange)</h2>
     <dl id="auth-dl"></dl>
-  </section>
-
-  <section id="sync-section" class="card" aria-labelledby="sync-h">
-    <h2 id="sync-h" style="margin-top:0">Sync Live TikTok Session</h2>
-    <p>Load the sanitized session response from the TikTok Sandbox API. The file contains the connected profile, recent videos and the publish result. It never contains an access token or client secret.</p>
-    <label for="sessionJsonInput">Load Session Response</label>
-    <input type="file" id="sessionJsonInput" accept="application/json">
-    <p id="sync-status" class="status" role="status" aria-live="polite">No session response loaded yet.</p>
   </section>
 
   <section id="profile-section" aria-labelledby="profile-h" hidden>
     <h2 id="profile-h">Connected TikTok profile</h2>
-    <div class="card profile">
+    <p id="profile-status" class="status" role="status" aria-live="polite" hidden></p>
+    <div class="card profile" id="profile-card" hidden>
       <img id="profile-avatar" alt="" width="96" height="96" hidden>
       <div>
-        <p><strong id="profile-name"></strong> <span id="profile-verified" class="muted"></span></p>
+        <p><strong id="profile-name"></strong> <span id="profile-username" class="muted"></span> <span id="profile-verified" class="muted"></span></p>
         <p id="profile-bio" class="muted"></p>
         <p id="profile-link-wrap" hidden><a id="profile-link" href="#" rel="noopener noreferrer" target="_blank">Open TikTok profile</a></p>
         <ul class="stats" aria-label="Profile statistics">
@@ -54,20 +47,23 @@
         <p class="muted" id="profile-scopes"></p>
       </div>
     </div>
+    <pre id="profile-raw" hidden></pre>
   </section>
 
   <section id="videos-section" aria-labelledby="videos-h" hidden>
-    <h2 id="videos-h">Recent videos</h2>
+    <h2 id="videos-h">Your TikTok videos</h2>
+    <p id="videos-status" class="status" role="status" aria-live="polite" hidden></p>
     <p id="videos-empty" class="muted" hidden>No videos were returned for this account.</p>
     <ul id="videos-list" class="videos"></ul>
   </section>
 
   <section id="publish-section" class="card" aria-labelledby="publish-h" hidden>
-    <h2 id="publish-h" style="margin-top:0">Publish Video (Content Posting API — Direct Post / Draft)</h2>
-    <p>Shows the Sandbox publish result for the 5-second vertical test clip <em>“Aslan Creator Studio - Sandbox Demo”</em> on the connected TikTok account. In Sandbox mode TikTok only allows the <strong>Only me (SELF_ONLY)</strong> privacy level.</p>
+    <h2 id="publish-h" style="margin-top:0">User-Initiated Video Upload &amp; Publish</h2>
+    <p>Choose a title, privacy level and video, then press <strong>Upload &amp; Publish to TikTok</strong>. Nothing is uploaded or posted until you press that button. The upload goes live to TikTok's Content Posting API: Direct Post first, and if TikTok does not allow Direct Post for this app, the same video is uploaded live to your TikTok inbox as a draft.</p>
     <form id="publish-form">
-      <label for="publish-title">Video title</label>
+      <label for="publish-title">Video title / caption</label>
       <input type="text" id="publish-title" name="title" maxlength="150" value="Aslan Creator Studio - Sandbox Demo">
+
       <label for="publish-privacy">Who can watch this video</label>
       <select id="publish-privacy" name="privacy_level">
         <option value="SELF_ONLY" selected>Only me (SELF_ONLY)</option>
@@ -75,9 +71,21 @@
         <option value="FOLLOWER_OF_CREATOR">Followers (FOLLOWER_OF_CREATOR)</option>
         <option value="PUBLIC_TO_EVERYONE">Everyone (PUBLIC_TO_EVERYONE)</option>
       </select>
-      <p><button type="submit" id="publish-btn" class="btn">Upload &amp; Publish Test Video</button></p>
+
+      <fieldset style="border:1px solid var(--border);border-radius:10px;margin:1rem 0;padding:.5rem 1rem">
+        <legend>Interaction settings</legend>
+        <p><input type="checkbox" id="disable-comment" name="disable_comment"> <label for="disable-comment" style="display:inline;font-weight:400">Disable comments</label></p>
+        <p><input type="checkbox" id="disable-duet" name="disable_duet"> <label for="disable-duet" style="display:inline;font-weight:400">Disable Duet</label></p>
+        <p><input type="checkbox" id="disable-stitch" name="disable_stitch"> <label for="disable-stitch" style="display:inline;font-weight:400">Disable Stitch</label></p>
+      </fieldset>
+
+      <label for="publish-video">Video to upload</label>
+      <input type="file" id="publish-video" name="video" accept="video/mp4,video/quicktime,video/webm">
+      <p class="muted" id="publish-video-note">If you do not choose a file, the built-in 5-second demo clip is uploaded.</p>
+
+      <p><button type="submit" id="publish-btn" class="btn">Upload &amp; Publish to TikTok</button></p>
     </form>
-    <p id="publish-status" class="status" role="status" aria-live="polite">No upload started yet.</p>
+    <p id="publish-status" class="status" role="status" aria-live="polite">No upload started yet. Nothing will be uploaded until you press the button.</p>
     <dl id="publish-summary" hidden></dl>
     <pre id="publish-result" hidden></pre>
   </section>
@@ -96,10 +104,15 @@
 <script>
 (function () {
   "use strict";
+  const API_BASE = "https://paste-lang-byte-editorials.trycloudflare.com";
+  const REDIRECT_URI = "https://osmankankilic2-dotcom.github.io/aslan-app/callback.html";
+
   var statusEl = document.getElementById("auth-status");
-  var loadedSession = null;
+  var sessionId = null;
+  var grantedScope = "";
 
   function setStatus(el, text, kind) {
+    el.hidden = false;
     el.className = "status" + (kind ? " " + kind : "");
     el.textContent = text;
   }
@@ -118,27 +131,33 @@
     dl.appendChild(dd);
   }
 
-  var SECRET_KEYS = /^(access_token|refresh_token|client_secret|client_key|token|upload_url)$/i;
-
-  function containsSecret(value) {
-    if (!value || typeof value !== "object") return false;
-    if (Array.isArray(value)) {
-      for (var i = 0; i < value.length; i++) {
-        if (containsSecret(value[i])) return true;
-      }
-      return false;
-    }
-    var keys = Object.keys(value);
-    for (var j = 0; j < keys.length; j++) {
-      if (SECRET_KEYS.test(keys[j])) return true;
-      if (containsSecret(value[keys[j]])) return true;
-    }
-    return false;
+  function apiErrorText(data, fallback) {
+    if (!data) return fallback;
+    var e = data.error;
+    if (e && typeof e === "object") return (e.code || "") + (e.message ? " — " + e.message : "");
+    if (typeof e === "string" && e) return e + (data.error_description ? " — " + data.error_description : "");
+    if (data.message) return data.message;
+    return fallback;
   }
 
-  function renderProfile(user, scopes) {
+  async function callApi(path, options) {
+    options = options || {};
+    var headers = options.headers || {};
+    if (sessionId) headers["X-Session-Id"] = sessionId;
+    var resp = await fetch(API_BASE + path, {
+      method: options.method || "GET",
+      headers: headers,
+      body: options.body,
+      cache: "no-store"
+    });
+    var data;
+    try { data = await resp.json(); } catch (e) { data = { ok: false, error: "invalid_json_response" }; }
+    return { http: resp.status, data: data };
+  }
+
+  function renderProfile(user) {
     user = user || {};
-    document.getElementById("profile-section").hidden = false;
+    document.getElementById("profile-card").hidden = false;
     var img = document.getElementById("profile-avatar");
     if (user.avatar_url) {
       img.src = user.avatar_url;
@@ -149,6 +168,7 @@
       img.removeAttribute("src");
     }
     document.getElementById("profile-name").textContent = user.display_name || "(no display name)";
+    document.getElementById("profile-username").textContent = user.username ? "@" + user.username : "";
     document.getElementById("profile-verified").textContent = user.is_verified ? "· Verified" : "";
     document.getElementById("profile-bio").textContent = user.bio_description || "";
     if (user.profile_deep_link) {
@@ -161,13 +181,12 @@
     document.getElementById("stat-following").textContent = fmt(user.following_count);
     document.getElementById("stat-likes").textContent = fmt(user.likes_count);
     document.getElementById("stat-videos").textContent = fmt(user.video_count);
-    document.getElementById("profile-scopes").textContent = scopes ? "Granted scopes: " + scopes : "";
+    document.getElementById("profile-scopes").textContent = grantedScope ? "Granted scopes: " + grantedScope : "";
   }
 
   function renderVideos(videos) {
     var list = document.getElementById("videos-list");
     list.textContent = "";
-    document.getElementById("videos-section").hidden = false;
     document.getElementById("videos-empty").hidden = true;
     if (!videos || !videos.length) {
       document.getElementById("videos-empty").hidden = false;
@@ -183,7 +202,7 @@
         li.appendChild(img);
       }
       var title = document.createElement("p");
-      var label = v.title || "(untitled video)";
+      var label = v.title || v.video_description || "(untitled video)";
       if (v.share_url) {
         var a = document.createElement("a");
         a.href = v.share_url;
@@ -195,93 +214,144 @@
         title.textContent = label;
       }
       li.appendChild(title);
+      if (v.video_description && v.title && v.video_description !== v.title) {
+        var desc = document.createElement("p");
+        desc.textContent = v.video_description;
+        li.appendChild(desc);
+      }
       var meta = document.createElement("p");
       meta.className = "muted";
       var date = v.create_time ? new Date(v.create_time * 1000).toLocaleDateString("en-GB") : "";
-      meta.textContent = [date, fmt(v.view_count) + " views", fmt(v.like_count) + " likes"].filter(Boolean).join(" · ");
+      meta.textContent = [date, v.duration ? v.duration + " s" : "", fmt(v.view_count) + " views", fmt(v.like_count) + " likes", fmt(v.comment_count) + " comments", fmt(v.share_count) + " shares"].filter(Boolean).join(" · ");
       li.appendChild(meta);
       list.appendChild(li);
     });
   }
 
-  function setupPublish() {
-    document.getElementById("publish-section").hidden = false;
+  async function loadProfile() {
+    var sec = document.getElementById("profile-section");
+    var st = document.getElementById("profile-status");
+    sec.hidden = false;
+    setStatus(st, "Loading your live TikTok profile…");
+    try {
+      var r = await callApi("/api/tiktok/me");
+      var user = r.data && r.data.data && r.data.data.user;
+      if (r.data && r.data.ok && user) {
+        renderProfile(user);
+        setStatus(st, "Live profile loaded from TikTok (HTTP " + r.http + ").", "ok");
+      } else {
+        setStatus(st, "TikTok profile request failed (HTTP " + r.http + "): " + apiErrorText(r.data, "unknown error"), "error");
+        var pre = document.getElementById("profile-raw");
+        pre.textContent = JSON.stringify(r.data, null, 2);
+        pre.hidden = false;
+      }
+    } catch (err) {
+      setStatus(st, "Could not reach the live backend: " + (err && err.message ? err.message : String(err)), "error");
+    }
   }
 
-  function showPublishResult() {
-    var st = document.getElementById("publish-status");
-    var pre = document.getElementById("publish-result");
+  async function loadVideos() {
+    var sec = document.getElementById("videos-section");
+    var st = document.getElementById("videos-status");
+    sec.hidden = false;
+    setStatus(st, "Loading your live TikTok videos…");
+    try {
+      var r = await callApi("/api/tiktok/videos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ max_count: 20 }) });
+      var videos = r.data && r.data.data && r.data.data.videos;
+      if (r.data && r.data.ok) {
+        renderVideos(videos || []);
+        var n = (videos || []).length;
+        setStatus(st, "Live video list loaded from TikTok (HTTP " + r.http + "): " + n + " video" + (n === 1 ? "" : "s") + ".", "ok");
+      } else {
+        setStatus(st, "TikTok video list request failed (HTTP " + r.http + "): " + apiErrorText(r.data, "unknown error"), "error");
+      }
+    } catch (err) {
+      setStatus(st, "Could not reach the live backend: " + (err && err.message ? err.message : String(err)), "error");
+    }
+  }
+
+  function showSummary(rows) {
     var summary = document.getElementById("publish-summary");
     summary.textContent = "";
-    summary.hidden = true;
-    pre.hidden = true;
-    if (!loadedSession || !loadedSession.publish) {
-      setStatus(st, "Load the session response first. The publish result is part of that file.", "warn");
-      return;
-    }
-    var data = loadedSession.publish;
-    var parts = [];
-    if (data.mode) parts.push("Mode: " + data.mode);
-    if (data.publish_id) parts.push("publish_id: " + data.publish_id);
-    if (data.status) parts.push("Status: " + data.status);
-    if (data.message) parts.push(data.message);
-    var ok = data.ok !== false && data.status !== "FAILED";
-    setStatus(st, (ok ? "Publish result from the live Sandbox session. " : "Publish result reported a failure. ") + parts.join(" · "), ok ? "ok" : "error");
-    addDetail(summary, "publish_id", data.publish_id || "–");
-    addDetail(summary, "status", data.status || "–");
-    addDetail(summary, "mode", data.mode || "–");
+    rows.forEach(function (row) { if (row[1] !== undefined && row[1] !== null && row[1] !== "") addDetail(summary, row[0], row[1]); });
     summary.hidden = false;
-    pre.textContent = JSON.stringify(data, null, 2);
-    pre.hidden = false;
   }
 
-  function applySession(data) {
-    var syncStatus = document.getElementById("sync-status");
-    if (!data || typeof data !== "object" || Array.isArray(data)) {
-      setStatus(syncStatus, "That file is not a session response object.", "error");
-      return;
-    }
-    if (containsSecret(data)) {
-      loadedSession = null;
-      setStatus(syncStatus, "That file contains a token or secret and was not loaded. Use the sanitized session response only.", "error");
-      return;
-    }
-    loadedSession = data;
-    var scopes = data.scopes_granted || data.scope || "";
-    if (Array.isArray(scopes)) scopes = scopes.join(", ");
-    renderProfile(data.user, scopes);
-    renderVideos(data.videos);
-    setupPublish();
-    var name = (data.user && data.user.display_name) ? data.user.display_name : "the connected account";
-    var count = (data.videos && data.videos.length) ? data.videos.length : 0;
-    setStatus(syncStatus, "Live TikTok session loaded for " + name + ". " + count + " recent video" + (count === 1 ? "" : "s") + " shown.", "ok");
-    setStatus(statusEl, "Connected to TikTok. Session response loaded.", "ok");
-  }
-
-  document.getElementById("sessionJsonInput").addEventListener("change", function (ev) {
-    var file = ev.target.files && ev.target.files[0];
-    var syncStatus = document.getElementById("sync-status");
-    if (!file) return;
-    var reader = new FileReader();
-    reader.onload = function () {
+  async function pollStatus(publishId) {
+    var st = document.getElementById("publish-status");
+    var pre = document.getElementById("publish-result");
+    var last = null;
+    for (var i = 0; i < 15; i++) {
+      await new Promise(function (res) { setTimeout(res, 3000); });
+      var r;
       try {
-        applySession(JSON.parse(String(reader.result || "")));
+        r = await callApi("/api/tiktok/status", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ publish_id: publishId }) });
       } catch (err) {
-        setStatus(syncStatus, "Could not read that file as JSON.", "error");
+        setStatus(st, "Could not reach the live backend while checking status: " + (err && err.message ? err.message : String(err)), "error");
+        return;
       }
-    };
-    reader.onerror = function () {
-      setStatus(syncStatus, "Could not read that file.", "error");
-    };
-    reader.readAsText(file);
-  });
+      last = r.data;
+      var s = last && last.data && last.data.status;
+      pre.textContent = JSON.stringify(last, null, 2);
+      pre.hidden = false;
+      if (s === "PUBLISH_COMPLETE" || s === "FAILED" || s === "SEND_TO_USER_INBOX") {
+        setStatus(st, "TikTok publish status for " + publishId + ": " + s + (last.data.fail_reason ? " (" + last.data.fail_reason + ")" : "") + ".", s === "FAILED" ? "error" : "ok");
+        return;
+      }
+      setStatus(st, "Checking live TikTok status for " + publishId + "… current status: " + (s || "unknown") + " (check " + (i + 1) + " of 15).");
+    }
+    var fin = last && last.data && last.data.status;
+    setStatus(st, "Stopped checking after 15 tries. Last live TikTok status for " + publishId + ": " + (fin || "unknown") + ".", "warn");
+  }
 
-  document.getElementById("publish-form").addEventListener("submit", function (ev) {
+  document.getElementById("publish-form").addEventListener("submit", async function (ev) {
     ev.preventDefault();
-    showPublishResult();
+    var st = document.getElementById("publish-status");
+    var pre = document.getElementById("publish-result");
+    var btn = document.getElementById("publish-btn");
+    if (!sessionId) {
+      setStatus(st, "Not connected. Start from the “Continue with TikTok” button on the home page.", "error");
+      return;
+    }
+    btn.disabled = true;
+    pre.hidden = true;
+    document.getElementById("publish-summary").hidden = true;
+    setStatus(st, "Uploading to TikTok live…");
+    var fd = new FormData();
+    fd.append("title", document.getElementById("publish-title").value);
+    fd.append("privacy_level", document.getElementById("publish-privacy").value);
+    fd.append("disable_comment", document.getElementById("disable-comment").checked ? "true" : "false");
+    fd.append("disable_duet", document.getElementById("disable-duet").checked ? "true" : "false");
+    fd.append("disable_stitch", document.getElementById("disable-stitch").checked ? "true" : "false");
+    var fileInput = document.getElementById("publish-video");
+    if (fileInput.files && fileInput.files[0]) fd.append("video", fileInput.files[0], fileInput.files[0].name);
+    try {
+      var r = await callApi("/api/tiktok/publish", { method: "POST", body: fd });
+      var d = r.data || {};
+      pre.textContent = JSON.stringify(d, null, 2);
+      pre.hidden = false;
+      showSummary([
+        ["publish_id", d.publish_id || "–"],
+        ["Mode", d.mode || "–"],
+        ["Upload HTTP status", d.upload_http_status],
+        ["Direct Post note", d.direct_post_note],
+        ["Video", d.video ? d.video.name + " (" + fmt(d.video.size) + " bytes)" : ""]
+      ]);
+      if (d.ok) {
+        var initial = d.status_response && d.status_response.data && d.status_response.data.status;
+        setStatus(st, "Live upload finished. publish_id: " + d.publish_id + " · mode: " + d.mode + " · upload HTTP status: " + d.upload_http_status + (initial ? " · TikTok status: " + initial : "") + ". " + (d.direct_post_note || ""), "ok");
+        if (d.publish_id) await pollStatus(d.publish_id);
+      } else {
+        setStatus(st, "Live upload failed (HTTP " + r.http + "): " + (d.direct_post_note || apiErrorText(d, "unknown error")), "error");
+      }
+    } catch (err) {
+      setStatus(st, "Could not reach the live backend: " + (err && err.message ? err.message : String(err)), "error");
+    } finally {
+      btn.disabled = false;
+    }
   });
 
-  function main() {
+  async function main() {
     var q = new URLSearchParams(window.location.search);
     var code = q.get("code");
     var state = q.get("state");
@@ -289,7 +359,11 @@
     var errorDescription = q.get("error_description");
     var scopes = q.get("scopes");
     var savedState = null;
-    try { savedState = window.localStorage.getItem("aslan_oauth_state"); } catch (e) {}
+    var verifier = null;
+    try {
+      savedState = window.sessionStorage.getItem("aslan_oauth_state");
+      verifier = window.sessionStorage.getItem("aslan_code_verifier");
+    } catch (e) {}
 
     var dl = document.getElementById("auth-dl");
     if (error) {
@@ -297,20 +371,46 @@
       return;
     }
     if (!code) {
-      setStatus(statusEl, "Load a session response below, or start from the “Continue with TikTok” button on the home page.", "warn");
+      setStatus(statusEl, "No authorization code in the URL. Start from the “Continue with TikTok” button on the home page.", "warn");
       return;
     }
-
-    document.getElementById("auth-details").hidden = false;
-    addDetail(dl, "Authorization code", "received (" + code.length + " characters)");
-    var stateOk = !savedState || savedState === state;
-    addDetail(dl, "State check", savedState ? (stateOk ? "matched" : "MISMATCH") : "no saved state in this browser");
-    if (scopes) addDetail(dl, "Granted scopes", scopes);
-    if (!stateOk) {
+    if (savedState && savedState !== state) {
       setStatus(statusEl, "Security check failed: the returned state does not match. Please start the TikTok login again.", "error");
       return;
     }
-    setStatus(statusEl, "Authorization code received. Load the session response below to show the profile, videos and publish result.", "ok");
+
+    setStatus(statusEl, "Authorization code received. Exchanging it live with TikTok…");
+    var payload = { code: code, redirect_uri: REDIRECT_URI };
+    if (verifier) payload.code_verifier = verifier;
+    var r;
+    try {
+      r = await callApi("/api/tiktok/exchange", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+    } catch (err) {
+      setStatus(statusEl, "Could not reach the live backend for the token exchange: " + (err && err.message ? err.message : String(err)), "error");
+      return;
+    }
+    // The authorization code is single-use; remove it from the address bar.
+    try { window.history.replaceState(null, "", window.location.pathname); } catch (e) {}
+    try { window.sessionStorage.removeItem("aslan_code_verifier"); } catch (e) {}
+
+    if (!r.data || !r.data.ok || !r.data.session_id) {
+      setStatus(statusEl, "Live token exchange failed (HTTP " + r.http + "): " + apiErrorText(r.data, "unknown error"), "error");
+      return;
+    }
+    sessionId = r.data.session_id;
+    grantedScope = r.data.scope || scopes || "";
+    document.getElementById("auth-details").hidden = false;
+    addDetail(dl, "Token exchange", "live, HTTP " + r.http);
+    addDetail(dl, "State check", savedState ? "matched" : "no saved state in this browser tab");
+    addDetail(dl, "Granted scopes", grantedScope || "–");
+    addDetail(dl, "Open ID", r.data.open_id || "–");
+    addDetail(dl, "Access token expires in", r.data.expires_in ? r.data.expires_in + " seconds" : "–");
+    addDetail(dl, "Session", "active (access token kept only on the backend)");
+    setStatus(statusEl, "Connected to TikTok. Live token exchange succeeded. Granted scopes: " + (grantedScope || "–") + ".", "ok");
+
+    await loadProfile();
+    await loadVideos();
+    document.getElementById("publish-section").hidden = false;
   }
 
   main();

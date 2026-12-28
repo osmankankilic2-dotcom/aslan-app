@@ -88,8 +88,8 @@
 (function () {
   "use strict";
   var CLIENT_KEY = "sbawvbwt8w71w3dotd";
-  var REDIRECT_URI = "https://osmankankilic2-dotcom.github.io/aslan-tiktok/callback.html";
-  var SCOPES = "user.info.basic,user.info.profile,user.info.stats,video.list,video.upload,video.publish";
+  var REDIRECT_URI = "https://osmankankilic2-dotcom.github.io/aslan-app/callback.html";
+  var SCOPES = "user.info.basic,user.info.profile,user.info.stats,video.list,video.publish,video.upload";
 
   function randomString(length) {
     var chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
@@ -98,6 +98,15 @@
     var out = "";
     for (var i = 0; i < length; i++) { out += chars[values[i] % chars.length]; }
     return out;
+  }
+
+  // TikTok PKCE: code_challenge = hex(SHA-256(code_verifier)).
+  function sha256Hex(text) {
+    return window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)).then(function (buf) {
+      return Array.prototype.map.call(new Uint8Array(buf), function (b) {
+        return ("0" + b.toString(16)).slice(-2);
+      }).join("");
+    });
   }
 
   function startLogin() {
@@ -109,17 +118,27 @@
     status.textContent = "Preparing secure TikTok sign-in…";
     try {
       var state = randomString(32);
-      window.localStorage.setItem("aslan_oauth_state", state);
-      try { window.localStorage.removeItem("aslan_code_verifier"); } catch (e) {}
-      var params = new URLSearchParams({
-        client_key: CLIENT_KEY,
-        response_type: "code",
-        scope: SCOPES,
-        redirect_uri: REDIRECT_URI,
-        state: state
+      var verifier = randomString(64);
+      window.sessionStorage.setItem("aslan_oauth_state", state);
+      window.sessionStorage.setItem("aslan_code_verifier", verifier);
+      try { window.localStorage.removeItem("aslan_oauth_state"); } catch (e) {}
+      sha256Hex(verifier).then(function (challenge) {
+        var params = new URLSearchParams({
+          client_key: CLIENT_KEY,
+          response_type: "code",
+          scope: SCOPES,
+          redirect_uri: REDIRECT_URI,
+          state: state,
+          code_challenge: challenge,
+          code_challenge_method: "S256"
+        });
+        status.textContent = "Redirecting to TikTok…";
+        window.location.assign("https://www.tiktok.com/v2/auth/authorize/?" + params.toString());
+      }).catch(function (err) {
+        button.disabled = false;
+        status.className = "status error";
+        status.textContent = "Could not prepare secure TikTok sign-in: " + (err && err.message ? err.message : String(err));
       });
-      status.textContent = "Redirecting to TikTok…";
-      window.location.assign("https://www.tiktok.com/v2/auth/authorize/?" + params.toString());
     } catch (err) {
       button.disabled = false;
       status.className = "status error";
