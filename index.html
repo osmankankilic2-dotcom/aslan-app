@@ -130,7 +130,8 @@
           redirect_uri: REDIRECT_URI,
           state: state,
           code_challenge: challenge,
-          code_challenge_method: "S256"
+          code_challenge_method: "S256",
+          disable_auto_auth: "1"
         });
         status.textContent = "Redirecting to TikTok…";
         window.location.assign("https://www.tiktok.com/v2/auth/authorize/?" + params.toString());
